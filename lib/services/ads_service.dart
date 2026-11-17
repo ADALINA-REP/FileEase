@@ -1,11 +1,15 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 class AdsService {
   static final AdsService instance = AdsService._internal();
   AdsService._internal();
+
+  static const MethodChannel _attChannel = MethodChannel('com.fileease/att');
+  static const int _attStatusAuthorized = 3;
 
   /// Master switch for AdMob ads across the entire app.
   /// Set to true for production release.
@@ -13,6 +17,25 @@ class AdsService {
 
   bool _isInitialized = false;
   bool get isInitialized => _isInitialized;
+
+  /// Notifies ad widgets once ATT (on iOS) and MobileAds initialization finish.
+  final ValueNotifier<bool> initializedNotifier = ValueNotifier<bool>(false);
+
+  Future<void>? _initializeFuture;
+  int? _attStatus;
+
+  /// Returns true when tracking is authorized (or on non-iOS platforms).
+  bool get isTrackingAuthorized {
+    if (kIsWeb || !Platform.isIOS) return true;
+    return _attStatus == _attStatusAuthorized;
+  }
+
+  AdRequest _buildAdRequest() {
+    if (!kIsWeb && Platform.isIOS) {
+      return AdRequest(nonPersonalizedAds: !isTrackingAuthorized);
+    }
+    return const AdRequest();
+  }
 
   // Track operations to throttle interstitials safely
   int _successfulOperationsCount = 0;
@@ -69,37 +92,64 @@ class AdsService {
   RewardedAd? _rewardedAd;
   bool _isRewardedLoading = false;
 
-  /// Initialize Mobile Ads SDK safely
-  Future<void> initialize() async {
+  /// Initialize App Tracking Transparency (iOS) and Mobile Ads SDK safely
+  Future<void> initialize() {
+    if (!adsEnabled || _isInitialized) return Future.value();
+    return _initializeFuture ??= _initializeInternal();
+  }
+
+  Future<void> _initializeInternal() async {
     if (!adsEnabled) return;
     if (_isInitialized) return;
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
       // Desktop & Web fallback - Ads disabled gracefully
       _isInitialized = true;
+      initializedNotifier.value = true;
       return;
+    }
+
+    if (Platform.isIOS) {
+      await _requestTrackingAuthorization();
     }
 
     try {
       await MobileAds.instance.initialize();
       _isInitialized = true;
+      initializedNotifier.value = true;
       _preloadInterstitial();
       _preloadRewarded();
     } catch (_) {
       // Never crash app if ads fail to initialize (offline, adblock, network error)
       _isInitialized = false;
+      _initializeFuture = null;
+    }
+  }
+
+  Future<void> _requestTrackingAuthorization() async {
+    try {
+      final status = await _attChannel.invokeMethod<int>(
+        'requestTrackingAuthorization',
+      );
+      _attStatus = status ?? 2;
+    } catch (_) {
+      // Fall back to non-personalized ads if ATT channel is unavailable
+      _attStatus = 2;
     }
   }
 
   /// Preload rewarded ad in background
   void _preloadRewarded() {
-    if (!isSupportedPlatform || _isRewardedLoading || _rewardedAd != null) {
+    if (!_isInitialized ||
+        !isSupportedPlatform ||
+        _isRewardedLoading ||
+        _rewardedAd != null) {
       return;
     }
 
     _isRewardedLoading = true;
     RewardedAd.load(
       adUnitId: rewardedAdUnitId,
-      request: const AdRequest(),
+      request: _buildAdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: (ad) {
           _rewardedAd = ad;
@@ -154,7 +204,8 @@ class AdsService {
 
   /// Preload interstitial ad in the background
   void _preloadInterstitial() {
-    if (!isSupportedPlatform ||
+    if (!_isInitialized ||
+        !isSupportedPlatform ||
         _isInterstitialLoading ||
         _interstitialAd != null) {
       return;
@@ -163,7 +214,7 @@ class AdsService {
     _isInterstitialLoading = true;
     InterstitialAd.load(
       adUnitId: interstitialAdUnitId,
-      request: const AdRequest(),
+      request: _buildAdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
           _interstitialAd = ad;
@@ -233,16 +284,31 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   @override
   void initState() {
     super.initState();
+    if (AdsService.instance.isInitialized) {
+      _loadBanner();
+    } else {
+      AdsService.instance.initializedNotifier.addListener(_onAdsInitialized);
+    }
+  }
+
+  void _onAdsInitialized() {
+    if (!mounted || !AdsService.instance.isInitialized) return;
+    AdsService.instance.initializedNotifier.removeListener(_onAdsInitialized);
     _loadBanner();
   }
 
   void _loadBanner() {
-    if (!AdsService.adsEnabled || !AdsService.instance.isSupportedPlatform) return;
+    if (!AdsService.adsEnabled ||
+        !AdsService.instance.isInitialized ||
+        !AdsService.instance.isSupportedPlatform ||
+        _bannerAd != null) {
+      return;
+    }
 
     _bannerAd = BannerAd(
       adUnitId: AdsService.bannerAdUnitId,
       size: AdSize.banner,
-      request: const AdRequest(),
+      request: AdsService.instance._buildAdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (ad) {
           if (mounted) {
@@ -253,6 +319,7 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
         },
         onAdFailedToLoad: (ad, error) {
           ad.dispose();
+          _bannerAd = null;
           if (mounted) {
             setState(() {
               _isLoaded = false;
@@ -267,6 +334,7 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
 
   @override
   void dispose() {
+    AdsService.instance.initializedNotifier.removeListener(_onAdsInitialized);
     _bannerAd?.dispose();
     super.dispose();
   }

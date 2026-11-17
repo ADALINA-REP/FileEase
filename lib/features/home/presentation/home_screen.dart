@@ -37,7 +37,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     HistoryService.instance.init();
-    AdsService.instance.initialize();
+    // Defer ATT + MobileAds initialization until after the first frame so the
+    // iOS UIWindowScene is active and ATTrackingManager can present its prompt.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AdsService.instance.initialize();
+    });
   }
 
   void _navigateTo(Widget screen) {
