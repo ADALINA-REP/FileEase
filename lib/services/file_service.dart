@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'ads_service.dart';
 
 class SelectedFileItem {
   final String path;
@@ -37,73 +38,88 @@ class FileService {
 
   /// Pick a single image from storage
   static Future<SelectedFileItem?> pickSingleImage() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: supportedImageExtensions,
-    );
+    AdsService.instance.beginExternalActivity();
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: supportedImageExtensions,
+      );
 
-    if (files.isEmpty) return null;
-    final file = files.first;
+      if (files.isEmpty) return null;
+      final file = files.first;
 
-    final bytes = await file.readAsBytes();
-    final size = (await file.length()) ?? bytes.lengthInBytes;
+      final bytes = await file.readAsBytes();
+      final size = (await file.length()) ?? bytes.lengthInBytes;
 
-    return SelectedFileItem(
-      path: file.path ?? '',
-      name: file.name,
-      sizeInBytes: size,
-      bytes: bytes,
-    );
+      return SelectedFileItem(
+        path: file.path ?? '',
+        name: file.name,
+        sizeInBytes: size,
+        bytes: bytes,
+      );
+    } finally {
+      AdsService.instance.endExternalActivity();
+    }
   }
 
   /// Pick multiple images from storage
   static Future<List<SelectedFileItem>> pickMultipleImages() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: supportedImageExtensions,
-    );
-
-    if (files.isEmpty) return [];
-
-    final list = <SelectedFileItem>[];
-    for (final file in files) {
-      final bytes = await file.readAsBytes();
-      final size = (await file.length()) ?? bytes.lengthInBytes;
-      list.add(
-        SelectedFileItem(
-          path: file.path ?? '',
-          name: file.name,
-          sizeInBytes: size,
-          bytes: bytes,
-        ),
+    AdsService.instance.beginExternalActivity();
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: supportedImageExtensions,
       );
+
+      if (files.isEmpty) return [];
+
+      final list = <SelectedFileItem>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final size = (await file.length()) ?? bytes.lengthInBytes;
+        list.add(
+          SelectedFileItem(
+            path: file.path ?? '',
+            name: file.name,
+            sizeInBytes: size,
+            bytes: bytes,
+          ),
+        );
+      }
+      return list;
+    } finally {
+      AdsService.instance.endExternalActivity();
     }
-    return list;
   }
 
   /// Pick multiple PDF files
   static Future<List<SelectedFileItem>> pickMultiplePdfs() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-
-    if (files.isEmpty) return [];
-
-    final list = <SelectedFileItem>[];
-    for (final file in files) {
-      final bytes = await file.readAsBytes();
-      final size = (await file.length()) ?? bytes.lengthInBytes;
-      list.add(
-        SelectedFileItem(
-          path: file.path ?? '',
-          name: file.name,
-          sizeInBytes: size,
-          bytes: bytes,
-        ),
+    AdsService.instance.beginExternalActivity();
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
       );
+
+      if (files.isEmpty) return [];
+
+      final list = <SelectedFileItem>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final size = (await file.length()) ?? bytes.lengthInBytes;
+        list.add(
+          SelectedFileItem(
+            path: file.path ?? '',
+            name: file.name,
+            sizeInBytes: size,
+            bytes: bytes,
+          ),
+        );
+      }
+      return list;
+    } finally {
+      AdsService.instance.endExternalActivity();
     }
-    return list;
   }
 
   /// Save processed bytes to app's dedicated cache/export directory
@@ -130,17 +146,27 @@ class FileService {
     required String mimeType,
     String? subject,
   }) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(filePath, mimeType: mimeType)],
-        subject: subject ?? 'Partagé via FileEase',
-      ),
-    );
+    AdsService.instance.beginExternalActivity();
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(filePath, mimeType: mimeType)],
+          subject: subject ?? 'Partagé via FileEase',
+        ),
+      );
+    } finally {
+      AdsService.instance.endExternalActivity();
+    }
   }
 
   /// Open file with default viewer app
   static Future<OpenResult> openFile(String filePath) async {
-    return OpenFilex.open(filePath);
+    AdsService.instance.beginExternalActivity();
+    try {
+      return await OpenFilex.open(filePath);
+    } finally {
+      AdsService.instance.endExternalActivity();
+    }
   }
 
   /// Clean temporary export files to preserve privacy and free disk storage

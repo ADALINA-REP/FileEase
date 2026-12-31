@@ -72,22 +72,27 @@ class ResultBottomSheet extends StatelessWidget {
     );
     final hasGain = originalBytes > resultBytes && originalBytes > 0;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(isDark ? 80 : 30),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
-          ),
-        ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withAlpha(isDark ? 80 : 30),
+              blurRadius: 20,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
           // Drag handle
           Container(
             width: 40,
@@ -259,7 +264,12 @@ class ResultBottomSheet extends StatelessWidget {
             ),
           ],
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+
+          // High-viewability Native Ad inside Result sheet (spaced away from action buttons)
+          const AdNativeWidget(),
+
+          const SizedBox(height: 16),
 
           // Action Buttons
           Row(
@@ -295,7 +305,9 @@ class ResultBottomSheet extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.t('close')),
           ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

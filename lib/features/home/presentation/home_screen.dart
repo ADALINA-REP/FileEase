@@ -307,7 +307,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
               },
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+
+            // Inline Native Ad separated from the bottom anchored banner
+            const AdNativeWidget(),
+
+            const SizedBox(height: 16),
 
             // Privacy Guarantee Badge
             Container(

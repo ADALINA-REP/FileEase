@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/theme/app_theme.dart';
 import 'features/home/presentation/home_screen.dart';
+import 'services/ads_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +44,7 @@ class FileEaseApp extends StatefulWidget {
   State<FileEaseApp> createState() => _FileEaseAppState();
 }
 
-class _FileEaseAppState extends State<FileEaseApp> {
+class _FileEaseAppState extends State<FileEaseApp> with WidgetsBindingObserver {
   late ThemeMode _themeMode;
   Locale? _locale;
   String _currentLanguageCode = 'system';
@@ -51,6 +52,7 @@ class _FileEaseAppState extends State<FileEaseApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _themeMode = widget.initialThemeMode;
     if (widget.initialLanguageCode != null &&
         widget.initialLanguageCode != 'system') {
@@ -60,6 +62,17 @@ class _FileEaseAppState extends State<FileEaseApp> {
       _currentLanguageCode = 'system';
       _locale = null; // Automatically follows the device's system locale
     }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    AdsService.instance.onAppStateChanged(state);
   }
 
   @override
